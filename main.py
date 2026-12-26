@@ -15,10 +15,9 @@ def _hide_console():
         hwnd = kernel32.GetConsoleWindow()
         if not hwnd:
             return
-        buf = (ctypes.c_uint * 4)()
-        n = kernel32.GetConsoleProcessList(buf, 4)
-        if n <= 1:  # console belongs to us only -> double-click launch
-            user32.ShowWindow(hwnd, 0)
+        # --onefile build runs a bootloader + child in one console,
+        # so always hide it in GUI mode.
+        user32.ShowWindow(hwnd, 0)
     except Exception:
         pass
 

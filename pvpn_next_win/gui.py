@@ -216,7 +216,7 @@ class App(tk.Tk):
         canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"))
         return inner
 
-    def _row(self, parent, title, subtitle=None, right=None, command=None, bg=CARD):
+    def _row(self, parent, title, subtitle=None, right=None, command=None, bg=CARD, chevron=False):
         row = tk.Frame(parent, bg=bg)
         row.pack(fill="x", pady=4)
         left = tk.Frame(row, bg=bg)
@@ -225,13 +225,18 @@ class App(tk.Tk):
         if subtitle:
             tk.Label(left, text=subtitle, bg=bg, fg=TEXT_HINT, font=(F, 9),
                      wraplength=300, justify="left").pack(anchor="w")
-        if right is not None:
+        if chevron:
+            arrow = tk.Label(row, text="\u203a", bg=bg, fg=TEXT_HINT, font=(F, 16))
+            arrow.pack(side="right")
+        elif right is not None:
             right.pack(side="right")
         if command:
             for w in (row, left):
                 w.bind("<Button-1>", lambda _e: command())
             for c in left.winfo_children():
                 c.bind("<Button-1>", lambda _e: command())
+            if chevron:
+                arrow.bind("<Button-1>", lambda _e: command())
             row.configure(cursor="hand2")
         return row
 
@@ -391,7 +396,7 @@ class App(tk.Tk):
             for name in recents[:4]:
                 s = self._server_by_name(name)
                 cc2, cn2, sub2 = self._server_label(s)
-                self._row(box.body, f"{cc2}  {cn2}", sub2, right=tk.Label(box.body, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 14)),
+                self._row(box.body, f"{cc2}  {cn2}", sub2, chevron=True,
                           command=lambda n=name: self._connect(n))
 
     def _fastest(self) -> str:
@@ -407,11 +412,30 @@ class App(tk.Tk):
         self._header("Выберите страну")
         ent = tk.Entry(self.content, bg=CARD2, fg=TEXT, insertbackground=TEXT, relief="flat", font=(F, 11))
         ent.pack(fill="x", padx=16, pady=(0, 8))
-        ent.insert(0, query)
+        if not query:
+            ent.insert(0, "Поиск страны")
+            ent.configure(fg=TEXT_HINT)
+
+            def _focus_in(_e):
+                if ent.get() == "Поиск страны":
+                    ent.delete(0, "end")
+                    ent.configure(fg=TEXT)
+
+            def _focus_out(_e):
+                if not ent.get().strip():
+                    ent.insert(0, "Поиск страны")
+                    ent.configure(fg=TEXT_HINT)
+
+            ent.bind("<FocusIn>", _focus_in)
+            ent.bind("<FocusOut>", _focus_out)
+        else:
+            ent.insert(0, query)
         box = self._scroll()
 
         def render(*_a):
             q = ent.get().strip().lower()
+            if q == "поиск страны":
+                q = ""
             for w in box.winfo_children():
                 w.destroy()
             groups: dict[str, list[dict]] = {}
@@ -472,24 +496,24 @@ class App(tk.Tk):
         b = card.body
         self._row(b, "Раздельное туннелирование",
                   "Вкл" if self.core.settings.get("split_tunnel_enabled") or self.core.settings.get("ru_direct") else "Выкл",
-                  right=tk.Label(b, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=lambda: self.push("split"))
         self._row(b, "Обход блокировки API", str(self.core.settings.get("strategy")),
-                  right=tk.Label(b, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=lambda: self.push("api"))
         self._row(b, "AmneziaWG (обфускация)",
                   str(self.core.settings.get("awg")) if self.core.settings.get("use_awg") else "Выкл",
-                  right=tk.Label(b, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=lambda: self.push("awg"))
         self._row(b, "DNS", str(self.core.settings.get("dns")),
-                  right=tk.Label(b, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=lambda: self.push("dns"))
 
         self._section(box, "СЕРТИФИКАТ")
         card2 = Card(box, bg=CARD, pad=10)
         card2.pack(fill="x")
         self._row(card2.body, "Управление сертификатом", "Расширенный, автообновление",
-                  right=tk.Label(card2.body, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=lambda: self.push("cert"))
 
         self._section(box, "АККАУНТ")
@@ -497,11 +521,11 @@ class App(tk.Tk):
         card3.pack(fill="x")
         b3 = card3.body
         self._row(b3, "Обновить список серверов", "Запросить у Proton",
-                  right=tk.Label(b3, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=lambda: self._fetch_servers())
-        self._row(b3, "Гостевой вход", "", right=tk.Label(b3, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+        self._row(b3, "Гостевой вход", "", chevron=True,
                   command=lambda: self.run_bg(self.core.guest_login, lambda r: self.go("settings")))
-        self._row(b3, "Выйти", "", right=tk.Label(b3, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+        self._row(b3, "Выйти", "", chevron=True,
                   command=lambda: self._logout())
 
         self._section(box, "О ПРИЛОЖЕНИИ")
@@ -510,7 +534,7 @@ class App(tk.Tk):
         b4 = card4.body
         tk.Label(b4, text=f"Версия {VERSION}", bg=CARD, fg=TEXT_HINT, font=(F, 9)).pack(anchor="w")
         self._row(b4, "Проверить обновления", "GitHub Releases",
-                  right=tk.Label(b4, text="›", bg=CARD, fg=TEXT_HINT, font=(F, 16)),
+                  chevron=True,
                   command=self._check_update)
 
     def _logout(self):
@@ -658,7 +682,7 @@ class App(tk.Tk):
                 self.core.save_settings()
                 self.push("api")
             self._row(card.body, f"{mark} {title}", sub,
-                      right=tk.Label(card.body, text="", bg=CARD), command=pick)
+                      command=pick)
 
     # -- AWG screen --------------------------------------------------------------
     def screen_awg(self):

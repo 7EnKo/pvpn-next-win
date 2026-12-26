@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+pvpn-next-settings.json
+pvpn-next-session.json
+pvpn-next.conf
+pvpn-next.log
+pvpn-next-update.cmd
+.ru-cidrs.txt

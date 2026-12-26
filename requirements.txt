@@ -1,0 +1,3 @@
+# Guest login works with the stdlib only. bcrypt is needed solely for
+# username/password (SRP) login.
+bcrypt>=4.0

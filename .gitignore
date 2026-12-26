@@ -9,3 +9,6 @@ pvpn-next.conf
 pvpn-next.log
 pvpn-next-update.cmd
 .ru-cidrs.txt
+
+# локальный токен для push (не коммитить)
+.github-token.local

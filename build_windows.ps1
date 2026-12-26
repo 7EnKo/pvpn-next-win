@@ -4,11 +4,12 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 python -m pip install --upgrade pip
-python -m pip install pyinstaller bcrypt
+python -m pip install pyinstaller bcrypt Pillow
 
 # One-file console build: CLI prints output, GUI hides its console itself.
 python -m PyInstaller --noconfirm --clean --onefile --console `
     --name pvpn-next-windows `
+    --add-data "pvpn_next_win/assets;pvpn_next_win/assets" `
     main.py
 
 Write-Host ""

@@ -23,12 +23,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pyinstaller bcrypt
+          python -m pip install pyinstaller bcrypt Pillow
 
       - name: Build exe
         run: |
           if (Test-Path pvpn-next-windows.spec) { Remove-Item pvpn-next-windows.spec }
-          python -m PyInstaller --noconfirm --clean --onefile --console --name pvpn-next-windows main.py
+          python -m PyInstaller --noconfirm --clean --onefile --console --name pvpn-next-windows --add-data "pvpn_next_win/assets;pvpn_next_win/assets" main.py
         shell: pwsh
 
       - name: Smoke test CLI

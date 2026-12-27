@@ -3,7 +3,8 @@ package ru.protonmod.next.desktop.presentation.ui
 import ru.protonmod.next.desktop.presentation.AppState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.rounded.Close
@@ -82,11 +84,13 @@ fun App(
     onMinimize: () -> Unit = {},
     onMaximize: () -> Unit = {},
     onClose: () -> Unit = {},
-    onDrag: (Float, Float) -> Unit = { _, _ -> },
+    onDragStart: () -> Unit = {},
+    onDrag: () -> Unit = {},
+    onDragEnd: () -> Unit = {},
 ) {
     ProtonNextTheme {
         Column(Modifier.fillMaxSize().background(ProtonPalette.Cinder)) {
-            TitleBar(state, onMinimize, onMaximize, onClose, onDrag)
+            TitleBar(state, onMinimize, onMaximize, onClose, onDragStart, onDrag, onDragEnd)
             AppBody(state, Modifier.weight(1f))
         }
     }
@@ -122,14 +126,33 @@ private fun TitleBar(
     onMinimize: () -> Unit,
     onMaximize: () -> Unit,
     onClose: () -> Unit,
-    onDrag: (Float, Float) -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: () -> Unit,
+    onDragEnd: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().height(40.dp).background(ProtonPalette.Cinder)
+            // Точку захвата запоминаем в момент нажатия, а само окно ведём по
+            // абсолютной позиции курсора на экране (см. WindowDragController).
+            // Свой жест вместо detectDragGestures: у него порог срабатывания 18dp,
+            // из-за чего окно начинает движение с заметной задержкой.
             .pointerInput(Unit) {
-                detectDragGestures { change, drag ->
-                    change.consume()
-                    onDrag(drag.x, drag.y)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    onDragStart()
+                    val threshold = 3.dp.toPx()
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (event.type != PointerEventType.Move) continue
+                        if (!dragging && (change.position - down.position).getDistance() < threshold) continue
+                        dragging = true
+                        change.consume()
+                        onDrag()
+                    }
+                    if (dragging) onDragEnd()
                 }
             }
             .pointerInput(Unit) {

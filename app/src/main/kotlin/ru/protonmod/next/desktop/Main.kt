@@ -15,11 +15,11 @@ import ru.protonmod.next.desktop.cli.Cli
 import ru.protonmod.next.desktop.di.AppContainer
 import ru.protonmod.next.desktop.presentation.AppState
 import ru.protonmod.next.desktop.presentation.ui.App
+import ru.protonmod.next.desktop.presentation.ui.WindowDragController
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.WString
-import java.awt.Point
 import java.io.File
 import javax.imageio.ImageIO
 
@@ -100,6 +100,7 @@ fun main(args: Array<String>) {
                     File(File(System.getenv("LOCALAPPDATA") ?: ".", "PVPN-Next"), "icon.log").writeText(log.toString())
                 }
             }
+            val windowDrag = remember { WindowDragController(window) }
             App(
                 state = state,
                 onMinimize = { windowState.isMinimized = true },
@@ -109,10 +110,12 @@ fun main(args: Array<String>) {
                         else WindowPlacement.Maximized
                 },
                 onClose = closeApp,
-                onDrag = { dx, dy ->
-                    val loc = window.location
-                    window.location = Point(loc.x + dx.toInt(), loc.y + dy.toInt())
+                onDragStart = {
+                    // Развёрнутое окно не тащим: позиция всё равно управляется состоянием окна.
+                    if (windowState.placement != WindowPlacement.Maximized) windowDrag.start()
                 },
+                onDrag = windowDrag::drag,
+                onDragEnd = windowDrag::stop,
             )
         }
     }

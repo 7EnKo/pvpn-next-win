@@ -277,7 +277,7 @@ fun CountryBadge(cc: String) {
 private fun CountriesContent(state: AppState) {
     var query by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Выберите страну") { state.go("home") }
+        ScreenHeader("Выберите страну", onBack = { state.go("home") })
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },

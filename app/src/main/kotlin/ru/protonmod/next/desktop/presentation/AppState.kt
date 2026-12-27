@@ -34,6 +34,7 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
     }
 
     fun go(target: String) {
+        UiLog.w("go($target) from ${screen}")
         screen = target
         error = ""
     }
@@ -68,6 +69,7 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
 
     // --- use case wrappers -------------------------------------------------
     fun updateSettings(block: (Settings) -> Settings) {
+        UiLog.w("updateSettings")
         settings = container.updateSettings(block)
     }
 
@@ -94,6 +96,7 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
     }
 
     fun ensureLoginThenConnect(server: String? = null) {
+        UiLog.w("ensureLoginThenConnect($server) busy=$busy connected=$connected")
         run {
             if (!session.loggedIn) {
                 log("Гостевой вход…")
@@ -123,10 +126,12 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
     }
 
     fun disconnect() {
+        UiLog.w("disconnect() busy=$busy")
         run {
             log("Отключение…")
-            container.disconnect()
+            val res = container.disconnect()
             log("")
+            if (!res.ok) error = res.message
             refreshTunnel()
         }
     }

@@ -62,13 +62,14 @@ object Tunnel {
             "Не найден wireguard.exe / amneziavpn.exe. Установите WireGuard (https://www.wireguard.com/install/) или AmneziaWG и повторите. Конфиг уже сохранён рядом с программой."
         val (code, out) = run(tool.path, listOf("/installtunnelservice", File(configPath).absolutePath))
         return if (code == 0) true to (out.trim().ifEmpty { "Туннель установлен." })
-        else false to "Ошибка установки туннеля (код $code): ${out.trim()}"
+        else false to "Ошибка установки туннеля (код $code): ${out.trim().ifBlank { "нет прав администратора" }}. Запустите приложение от имени администратора."
     }
 
     fun uninstall(name: String = TUNNEL_NAME): Pair<Boolean, String> {
         val tool = findTool() ?: return false to "wireguard.exe / amneziavpn.exe не найден."
         val (code, out) = run(tool.path, listOf("/uninstalltunnelservice", name))
-        return (code == 0) to out.trim()
+        if (code == 0) return true to out.trim()
+        return false to "Не удалось отключить туннель (код $code): ${out.trim().ifBlank { "нет прав администратора" }}"
     }
 
     /** Best-effort status via sc.exe: "up", "down" or "unknown". */

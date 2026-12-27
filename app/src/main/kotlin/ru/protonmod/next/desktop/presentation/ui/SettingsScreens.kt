@@ -65,7 +65,7 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChang
 fun SettingsContent(state: AppState) {
     val s = state.settings
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Настройки") { state.go("home") }
+        ScreenHeader("Настройки", onBack = { state.go("home") })
 
         SectionTitle("Подключение")
         SettingsRow(
@@ -73,7 +73,7 @@ fun SettingsContent(state: AppState) {
             if (s.splitTunnelEnabled || s.ruDirect) "Включено" else "Выключено",
         ) { state.go("split") }
         SettingsRow("Обход блокировки API", s.strategy) { state.go("api") }
-        SettingsRow("AmneziaWG (обфускация)", if (s.useAwg) s.awg else "Выключено") { state.go("awg") }
+        SettingsRow("AmneziaWG (обфускация)", if (s.useAwg) "включено" else "выключено") { state.go("awg") }
         SettingsRow("DNS", s.dns) { state.go("dns") }
 
         SectionTitle("Сертификат")
@@ -109,7 +109,7 @@ fun SplitContent(state: AppState) {
     val s = state.settings
     var newIp by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Раздельное туннелирование") { state.back() }
+        ScreenHeader("Раздельное туннелирование", onBack = { state.back() })
         Text(
             "Трафик к указанным адресам идёт мимо VPN, остальной — через туннель.",
             style = MaterialTheme.typography.bodyMedium,
@@ -184,7 +184,7 @@ fun SplitContent(state: AppState) {
 fun ApiContent(state: AppState) {
     val s = state.settings
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Обход блокировки API") { state.back() }
+        ScreenHeader("Обход блокировки API", onBack = { state.back() })
         Text(
             "Стратегия обращения к API Proton. auto перебирает direct → Cloudflare → Deno.",
             style = MaterialTheme.typography.bodyMedium,
@@ -239,7 +239,7 @@ fun AwgContent(state: AppState) {
     val s = state.settings
     var params by remember { mutableStateOf(s.awg) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("AmneziaWG") { state.back() }
+        ScreenHeader("AmneziaWG", onBack = { state.back() })
         ToggleRow("Использовать обфускацию", "Jc/Jmin/Jmax/S1/S2/H1–H4", s.useAwg) { v ->
             state.updateSettings { it.copy(useAwg = v) }
             state.tick++
@@ -274,7 +274,7 @@ fun DnsContent(state: AppState) {
     val s = state.settings
     var dns by remember { mutableStateOf(s.dns) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("DNS") { state.back() }
+        ScreenHeader("DNS", onBack = { state.back() })
         Text("Адрес DNS-сервера в туннеле", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         OutlinedTextField(
             value = dns, onValueChange = { dns = it },
@@ -299,7 +299,7 @@ fun CertContent(state: AppState) {
     val s = state.settings
     val sess = state.session
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Управление сертификатом") { state.back() }
+        ScreenHeader("Управление сертификатом", onBack = { state.back() })
         Card(
             colors = CardDefaults.cardColors(containerColor = ProtonPalette.BalticSea),
             shape = RoundedCornerShape(16.dp),
@@ -342,7 +342,7 @@ fun CertContent(state: AppState) {
 @Composable
 fun AboutContent(state: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("О приложении") { state.back() }
+        ScreenHeader("О приложении", onBack = { state.back() })
         Card(
             colors = CardDefaults.cardColors(containerColor = ProtonPalette.BalticSea),
             shape = RoundedCornerShape(16.dp),

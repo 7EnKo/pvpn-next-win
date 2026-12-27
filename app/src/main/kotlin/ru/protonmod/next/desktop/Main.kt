@@ -33,8 +33,18 @@ fun main(args: Array<String>) {
         val scope = rememberCoroutineScope()
         val state = remember { AppState(container, scope) }
         val windowState = rememberWindowState(size = DpSize(430.dp, 840.dp))
+        // Закрытие окна: если туннель поднят — сначала снимаем его. Иначе служба туннеля
+        // остаётся установленной, и системный брандмауэр (BFE) держит в памяти её правила
+        // фильтрации (~200–400 МБ) даже после выхода из приложения.
+        val closeApp: () -> Unit = {
+            val t = Thread { runCatching { if (container.checkTunnel.isUp()) container.disconnect() } }
+            t.isDaemon = true
+            t.start()
+            runCatching { t.join(8000) }
+            exitApplication()
+        }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = closeApp,
             title = "PVPN-Next",
             state = windowState,
             undecorated = true,
@@ -98,7 +108,7 @@ fun main(args: Array<String>) {
                         if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating
                         else WindowPlacement.Maximized
                 },
-                onClose = ::exitApplication,
+                onClose = closeApp,
                 onDrag = { dx, dy ->
                     val loc = window.location
                     window.location = Point(loc.x + dx.toInt(), loc.y + dy.toInt())

@@ -1,0 +1,390 @@
+package ru.protonmod.next.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.JsonObject
+import ru.protonmod.next.desktop.core.int
+import ru.protonmod.next.desktop.core.str
+import java.util.Locale
+
+fun countryName(cc: String): String {
+    if (cc.isBlank()) return "Неизвестно"
+    val name = Locale("", cc.uppercase()).getDisplayCountry(Locale("ru"))
+    return name.ifBlank { cc.uppercase() }
+}
+
+@Composable
+fun App(state: AppState) {
+    ProtonNextTheme {
+        Scaffold(
+            containerColor = ProtonPalette.Cinder,
+            bottomBar = { BottomNav(state) },
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                when (state.screen) {
+                    "home" -> HomeContent(state)
+                    "countries" -> CountriesContent(state)
+                    "settings" -> SettingsContent(state)
+                    "split" -> SplitContent(state)
+                    "api" -> ApiContent(state)
+                    "awg" -> AwgContent(state)
+                    "dns" -> DnsContent(state)
+                    "cert" -> CertContent(state)
+                    "about" -> AboutContent(state)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomNav(state: AppState) {
+    val items = listOf(
+        Triple("home", "Главная", Icons.Rounded.PowerSettingsNew),
+        Triple("countries", "Страны", Icons.Rounded.Public),
+        Triple("settings", "Настройки", Icons.Rounded.Settings),
+    )
+    val root = when (state.screen) {
+        "home" -> "home"
+        "countries" -> "countries"
+        else -> "settings"
+    }
+    NavigationBar(containerColor = ProtonPalette.BalticSea, tonalElevation = 0.dp) {
+        items.forEach { (key, label, icon) ->
+            NavigationBarItem(
+                selected = root == key,
+                onClick = { state.go(key) },
+                icon = { Icon(icon, label, modifier = Modifier.size(22.dp)) },
+                label = { Text(label, fontSize = 11.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = ProtonPalette.Portage,
+                    selectedTextColor = ProtonPalette.Portage,
+                    indicatorColor = ProtonPalette.Chambray,
+                    unselectedIconColor = ProtonPalette.Dolphin,
+                    unselectedTextColor = ProtonPalette.Dolphin,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Назад", tint = Color.White) }
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun HomeContent(state: AppState) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Proton VPN-Next", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (state.connected) "Подключено" else "Отключено",
+                    color = if (state.connected) ProtonPalette.PuertoRico else ProtonPalette.Dolphin,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = ProtonPalette.Portage)
+        }
+
+        Spacer(Modifier.height(36.dp))
+
+        val connected = state.connected
+        Box(
+            modifier = Modifier
+                .size(210.dp)
+                .clip(CircleShape)
+                .background(
+                    if (connected) Brush.radialGradient(listOf(ProtonPalette.PuertoRico, ProtonPalette.SanMarino))
+                    else Brush.radialGradient(listOf(ProtonPalette.Bastille, ProtonPalette.BalticSea)),
+                )
+                .clickable(enabled = !state.busy) {
+                    if (connected) state.disconnect() else state.ensureLoginThenConnect()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.PowerSettingsNew,
+                contentDescription = if (connected) "Отключить" else "Подключить",
+                tint = if (connected) Color.White else ProtonPalette.CadetBlue,
+                modifier = Modifier.size(92.dp),
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = when {
+                state.busy -> state.log.ifBlank { "Подключение…" }
+                connected -> "VPN активен"
+                else -> "Нажмите, чтобы подключиться"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        val current = state.selected.ifBlank { state.core.settings.lastServer }
+        val serverObj = remember(current, state.servers) { state.servers.firstOrNull { it.str("Name") == current } }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ProtonPalette.BalticSea),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CountryBadge(serverObj?.str("ExitCountry") ?: "")
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (serverObj != null) countryName(serverObj.str("ExitCountry")) else "Сервер не выбран",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        serverObj?.str("Name") ?: "Нажмите «Страны», чтобы выбрать",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(onClick = { state.go("countries") }) { Text("Сменить", color = ProtonPalette.Portage) }
+            }
+        }
+
+        if (state.core.settings.recentServers.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text("Недавние", color = ProtonPalette.Dolphin, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth()) {
+                state.core.settings.recentServers.take(4).forEach { name ->
+                    RecentRow(name) {
+                        state.selected = name
+                        if (!state.connected) state.ensureLoginThenConnect(name)
+                    }
+                }
+            }
+        }
+
+        if (state.error.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(state.error, color = ProtonPalette.Mauvelous, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun RecentRow(name: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+            .background(ProtonPalette.BalticSea).clickable { onClick() }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(Icons.Rounded.ChevronRight, null, tint = ProtonPalette.Dolphin)
+    }
+}
+
+@Composable
+fun CountryBadge(cc: String) {
+    Box(
+        Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(ProtonPalette.Bastille),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            cc.uppercase().ifBlank { "--" },
+            color = ProtonPalette.Perano,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CountriesContent(state: AppState) {
+    var query by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Выберите страну") { state.go("home") }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Поиск страны", color = ProtonPalette.Dolphin) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = ProtonPalette.Dolphin) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = ProtonPalette.CornflowerBlue,
+                unfocusedBorderColor = ProtonPalette.GunPowder,
+                focusedContainerColor = ProtonPalette.BalticSea,
+                unfocusedContainerColor = ProtonPalette.BalticSea,
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+
+        val groups = remember(state.servers, query) {
+            state.servers
+                .groupBy { it.str("ExitCountry").uppercase().ifBlank { "??" } }
+                .map { (cc, list) -> Triple(cc, list.size, list.minOf { it.int("Load", 100) }) }
+                .filter { (cc, _, _) -> query.isBlank() || cc.contains(query.trim(), true) || countryName(cc).contains(query.trim(), true) }
+                .sortedByDescending { it.second }
+        }
+
+        if (groups.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("Список серверов пуст", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Загрузите список в Настройках или нажмите кнопку ниже", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = {
+                    state.run {
+                        state.log("Гостевой вход…")
+                        state.core.guestLogin { m -> state.log(m) }
+                        state.loggedIn = true
+                        state.servers = state.core.fetchServers { m -> state.log(m) }
+                        state.log("")
+                    }
+                }) { Text("Загрузить серверы", color = ProtonPalette.Portage) }
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                items(groups, key = { it.first }) { (cc, count, _) ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(ProtonPalette.BalticSea)
+                            .clickable(enabled = !state.busy) {
+                                val name = state.serverByCountry(cc)
+                                if (name != null) {
+                                    state.selected = name
+                                    state.go("home")
+                                    state.ensureLoginThenConnect(name)
+                                }
+                            }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CountryBadge(cc)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(countryName(cc), style = MaterialTheme.typography.titleMedium)
+                            Text("$count серверов", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = ProtonPalette.Dolphin)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = ProtonPalette.Dolphin)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(
+        text.uppercase(),
+        color = ProtonPalette.Dolphin,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+fun DividerLine() {
+    HorizontalDivider(color = ProtonPalette.Bastille, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+}

@@ -121,7 +121,7 @@ class ConnectUseCase(
 
         var state = tunnel.status()
         var waited = 0
-        while (state != "up" && waited < 10) {
+        while (state != "up" && waited < 40) {
             Thread.sleep(500)
             waited++
             state = tunnel.status()

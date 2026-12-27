@@ -30,6 +30,7 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
 
     fun refreshTunnel() {
         connected = container.checkTunnel.isUp()
+        UiLog.w("refreshTunnel connected=$connected")
         tick++
     }
 

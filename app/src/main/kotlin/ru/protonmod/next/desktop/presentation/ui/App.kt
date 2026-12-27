@@ -258,7 +258,6 @@ private fun HomeContent(state: AppState) {
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = ProtonPalette.Portage)
         }
 
         Spacer(Modifier.height(36.dp))

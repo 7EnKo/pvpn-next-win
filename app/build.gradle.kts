@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ru.protonmod.next"
-version = "2.3.0"
+version = "2.3.1"
 
 kotlin {
     jvmToolchain(17)
@@ -20,6 +20,7 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("net.java.dev.jna:jna:5.14.0")
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }
@@ -35,7 +36,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "PVPN-Next"
-            packageVersion = "2.3.0"
+            packageVersion = "2.3.1"
             description = "Proton VPN-Next for Windows"
             vendor = "pvpn-next-win"
             windows {

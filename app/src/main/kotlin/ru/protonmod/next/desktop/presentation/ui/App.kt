@@ -3,6 +3,8 @@ package ru.protonmod.next.desktop.presentation.ui
 import ru.protonmod.next.desktop.presentation.AppState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +57,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,9 +77,25 @@ fun countryName(cc: String): String {
 }
 
 @Composable
-fun App(state: AppState) {
+fun App(
+    state: AppState,
+    onMinimize: () -> Unit = {},
+    onMaximize: () -> Unit = {},
+    onClose: () -> Unit = {},
+    onDrag: (Float, Float) -> Unit = { _, _ -> },
+) {
     ProtonNextTheme {
-        Scaffold(
+        Column(Modifier.fillMaxSize().background(ProtonPalette.Cinder)) {
+            TitleBar(state, onMinimize, onMaximize, onClose, onDrag)
+            AppBody(state, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun AppBody(state: AppState, modifier: Modifier = Modifier) {
+    Scaffold(
+            modifier = modifier,
             containerColor = ProtonPalette.Cinder,
             bottomBar = { BottomNav(state) },
         ) { padding ->
@@ -90,6 +113,84 @@ fun App(state: AppState) {
                 }
             }
         }
+}
+
+/** Своя рамка окна: заголовок с иконкой, перетаскивание и кнопки в стиле приложения. */
+@Composable
+private fun TitleBar(
+    state: AppState,
+    onMinimize: () -> Unit,
+    onMaximize: () -> Unit,
+    onClose: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).background(ProtonPalette.Cinder)
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    onDrag(drag.x, drag.y)
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { onMaximize() })
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(ProtonPalette.CornflowerBlue),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.PowerSettingsNew, null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "PVPN-Next",
+            color = ProtonPalette.CadetBlue,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        WindowButton(Icons.Rounded.Remove, "Свернуть", ProtonPalette.CadetBlue, onMinimize)
+        WindowButton(Icons.Rounded.CropSquare, "Развернуть", ProtonPalette.CadetBlue, onMaximize)
+        WindowButton(Icons.Rounded.Close, "Закрыть", ProtonPalette.Mauvelous, onClose, danger = true)
+    }
+}
+
+@Composable
+private fun WindowButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit,
+    danger: Boolean = false,
+) {
+    var hovered by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(width = 42.dp, height = 40.dp)
+            .background(
+                when {
+                    hovered && danger -> Color(0xFFE5484D)
+                    hovered -> ProtonPalette.Bastille
+                    else -> Color.Transparent
+                },
+            )
+            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+            .clickable(onClick = onClick)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        hovered = event.type == androidx.compose.ui.input.pointer.PointerEventType.Enter ||
+                            (event.type == androidx.compose.ui.input.pointer.PointerEventType.Move && hovered)
+                        if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Exit) hovered = false
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = if (hovered && danger) Color.White else tint, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -163,26 +264,7 @@ private fun HomeContent(state: AppState) {
         Spacer(Modifier.height(36.dp))
 
         val connected = state.connected
-        Box(
-            modifier = Modifier
-                .size(210.dp)
-                .clip(CircleShape)
-                .background(
-                    if (connected) Brush.radialGradient(listOf(ProtonPalette.PuertoRico, ProtonPalette.SanMarino))
-                    else Brush.radialGradient(listOf(ProtonPalette.Bastille, ProtonPalette.BalticSea)),
-                )
-                .clickable(enabled = !state.busy) {
-                    if (connected) state.disconnect() else state.ensureLoginThenConnect()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.PowerSettingsNew,
-                contentDescription = if (connected) "Отключить" else "Подключить",
-                tint = if (connected) Color.White else ProtonPalette.CadetBlue,
-                modifier = Modifier.size(92.dp),
-            )
-        }
+        ConnectButton(state)
 
         Spacer(Modifier.height(20.dp))
         Text(

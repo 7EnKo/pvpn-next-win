@@ -129,7 +129,14 @@ class ConnectUseCase(
             val path = tunnel.writeConfig(conf)
             log("Подключение к ${server.name} через ${physical.domain.ifBlank { physical.exitIp }} (попытка $attempt из $attempts)…")
             tunnel.uninstall()
-            val result = tunnel.install(path)
+            var result = tunnel.install(path)
+            // Служба удаляется асинхронно: если предыдущий туннель ещё снимается, повторяем установку.
+            var installTries = 0
+            while (!result.ok && result.message.contains("already installed", ignoreCase = true) && installTries < 20) {
+                Thread.sleep(pollMs)
+                installTries++
+                result = tunnel.install(path)
+            }
             if (!result.ok) return result
 
             var state = tunnel.status()

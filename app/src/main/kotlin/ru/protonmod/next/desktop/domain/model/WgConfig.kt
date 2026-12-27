@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.core
+package ru.protonmod.next.desktop.domain.model
 
 /** AmneziaWG junk parameters (same defaults as the Android client). */
 data class AwgParams(

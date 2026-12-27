@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.core
+package ru.protonmod.next.desktop.domain.model
 
 /**
  * Default AmneziaWG obfuscation profile: Jc/Jmin/Jmax + a QUIC-looking I1 junk

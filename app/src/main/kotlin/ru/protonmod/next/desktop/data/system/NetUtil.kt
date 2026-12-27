@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.core
+package ru.protonmod.next.desktop.data.system
 
 import java.io.File
 import java.net.HttpURLConnection
@@ -145,7 +145,7 @@ object NetUtil {
             val conn = URL(RU_LIST_URL).openConnection() as HttpURLConnection
             conn.connectTimeout = timeoutMs
             conn.readTimeout = timeoutMs
-            conn.setRequestProperty("User-Agent", "pvpn-next-win/" + AppVersion.VERSION)
+            conn.setRequestProperty("User-Agent", "pvpn-next-win/2.0.0")
             val data = conn.inputStream.bufferedReader().readText()
             cachePath.parentFile?.mkdirs()
             cachePath.writeText(data)
@@ -154,10 +154,4 @@ object NetUtil {
             emptyList()
         }
     }
-}
-
-object AppVersion {
-    const val VERSION = "2.0.0"
-    const val REPO = "7EnKo/pvpn-next-win"
-    const val REPO_URL = "https://github.com/$REPO"
 }

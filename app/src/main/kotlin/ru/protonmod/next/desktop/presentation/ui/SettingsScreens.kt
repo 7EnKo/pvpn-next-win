@@ -1,5 +1,6 @@
-package ru.protonmod.next.desktop.ui
+package ru.protonmod.next.desktop.presentation.ui
 
+import ru.protonmod.next.desktop.presentation.AppState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -34,8 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ru.protonmod.next.desktop.core.AppVersion
-import ru.protonmod.next.desktop.core.STRATEGIES
+import ru.protonmod.next.desktop.domain.model.AppInfo
+import ru.protonmod.next.desktop.data.remote.STRATEGIES
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -62,7 +63,7 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChang
 
 @Composable
 fun SettingsContent(state: AppState) {
-    val s = state.core.settings
+    val s = state.settings
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Настройки") { state.go("home") }
 
@@ -81,33 +82,31 @@ fun SettingsContent(state: AppState) {
         SectionTitle("Аккаунт")
         SettingsRow("Обновить список серверов", "Запросить у Proton") {
             state.run {
-                if (!state.core.loggedIn) {
+                if (!state.loggedIn) {
                     state.log("Гостевой вход…")
-                    state.core.guestLogin { m -> state.log(m) }
-                    state.loggedIn = true
-                }
-                state.servers = state.core.fetchServers { m -> state.log(m) }
+                    state.guestLogin { m -> state.log(m) }
+                                    }
+                state.servers = state.fetchServers { m -> state.log(m) }
                 state.log("Готово: ${state.servers.size} серверов")
             }
         }
-        SettingsRow("Выйти", if (state.core.loggedIn) "Сессия активна" else "Нет сессии") {
+        SettingsRow("Выйти", if (state.loggedIn) "Сессия активна" else "Нет сессии") {
             state.run {
-                state.core.logout()
-                state.loggedIn = false
-                state.servers = emptyList()
+                state.logout()
+                                state.servers = emptyList()
                 state.connected = false
             }
         }
 
         SectionTitle("О приложении")
-        SettingsRow("Версия ${AppVersion.VERSION}", AppVersion.REPO) { state.go("about") }
+        SettingsRow("Версия ${AppInfo.VERSION}", AppInfo.REPO) { state.go("about") }
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 fun SplitContent(state: AppState) {
-    val s = state.core.settings
+    val s = state.settings
     var newIp by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Раздельное туннелирование") { state.back() }
@@ -117,22 +116,22 @@ fun SplitContent(state: AppState) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         ToggleRow("Включить", "Список исключений", s.splitTunnelEnabled) { v ->
-            state.core.updateSettings { it.copy(splitTunnelEnabled = v) }
+            state.updateSettings { it.copy(splitTunnelEnabled = v) }
             state.tick++
         }
         DividerLine()
         ToggleRow("Российские адреса напрямую", "Список RIR (~8700 префиксов)", s.ruDirect) { v ->
-            state.core.updateSettings { it.copy(ruDirect = v) }
+            state.updateSettings { it.copy(ruDirect = v) }
             state.tick++
         }
         DividerLine()
         ToggleRow("Локальная сеть мимо VPN", "LAN 192.168.x.x / 10.x.x.x", s.allowLan) { v ->
-            state.core.updateSettings { it.copy(allowLan = v) }
+            state.updateSettings { it.copy(allowLan = v) }
             state.tick++
         }
         DividerLine()
         ToggleRow("Не рвать SSH-сессии", "Авто-исключение портов ${s.sshPorts.joinToString(", ")}", s.keepSsh) { v ->
-            state.core.updateSettings { it.copy(keepSsh = v) }
+            state.updateSettings { it.copy(keepSsh = v) }
             state.tick++
         }
         DividerLine()
@@ -144,7 +143,7 @@ fun SplitContent(state: AppState) {
             ) {
                 Text(ip, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 TextButton(onClick = {
-                    state.core.updateSettings { it.copy(excludedIps = it.excludedIps - ip) }
+                    state.updateSettings { it.copy(excludedIps = it.excludedIps - ip) }
                     state.tick++
                 }) { Text("Удалить", color = ProtonPalette.Mauvelous) }
             }
@@ -171,7 +170,7 @@ fun SplitContent(state: AppState) {
             TextButton(onClick = {
                 val v = newIp.trim()
                 if (v.isNotEmpty()) {
-                    state.core.updateSettings { it.copy(splitTunnelEnabled = true, excludedIps = it.excludedIps + v) }
+                    state.updateSettings { it.copy(splitTunnelEnabled = true, excludedIps = it.excludedIps + v) }
                     newIp = ""
                     state.tick++
                 }
@@ -183,7 +182,7 @@ fun SplitContent(state: AppState) {
 
 @Composable
 fun ApiContent(state: AppState) {
-    val s = state.core.settings
+    val s = state.settings
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Обход блокировки API") { state.back() }
         Text(
@@ -194,7 +193,7 @@ fun ApiContent(state: AppState) {
         STRATEGIES.forEach { strategy ->
             Row(
                 Modifier.fillMaxWidth().clickable {
-                    state.core.updateSettings { it.copy(strategy = strategy) }
+                    state.updateSettings { it.copy(strategy = strategy) }
                     state.tick++
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +226,7 @@ fun ApiContent(state: AppState) {
                 )
             }
             TextButton(onClick = {
-                state.core.updateSettings { it.copy(proxyHost = host.trim(), proxyPort = port.toIntOrNull() ?: 1080) }
+                state.updateSettings { it.copy(proxyHost = host.trim(), proxyPort = port.toIntOrNull() ?: 1080) }
                 state.tick++
             }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Сохранить", color = ProtonPalette.Portage) }
         }
@@ -237,12 +236,12 @@ fun ApiContent(state: AppState) {
 
 @Composable
 fun AwgContent(state: AppState) {
-    val s = state.core.settings
+    val s = state.settings
     var params by remember { mutableStateOf(s.awg) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("AmneziaWG") { state.back() }
         ToggleRow("Использовать обфускацию", "Jc/Jmin/Jmax/S1/S2/H1–H4", s.useAwg) { v ->
-            state.core.updateSettings { it.copy(useAwg = v) }
+            state.updateSettings { it.copy(useAwg = v) }
             state.tick++
         }
         DividerLine()
@@ -263,7 +262,7 @@ fun AwgContent(state: AppState) {
             ),
         )
         TextButton(onClick = {
-            state.core.updateSettings { it.copy(awg = params.trim()) }
+            state.updateSettings { it.copy(awg = params.trim()) }
             state.tick++
         }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Сохранить", color = ProtonPalette.Portage) }
         Spacer(Modifier.height(24.dp))
@@ -272,7 +271,7 @@ fun AwgContent(state: AppState) {
 
 @Composable
 fun DnsContent(state: AppState) {
-    val s = state.core.settings
+    val s = state.settings
     var dns by remember { mutableStateOf(s.dns) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("DNS") { state.back() }
@@ -289,7 +288,7 @@ fun DnsContent(state: AppState) {
             ),
         )
         TextButton(onClick = {
-            state.core.updateSettings { it.copy(dns = dns.trim().ifBlank { "10.2.0.1" }) }
+            state.updateSettings { it.copy(dns = dns.trim().ifBlank { "10.2.0.1" }) }
             state.tick++
         }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Сохранить", color = ProtonPalette.Portage) }
     }
@@ -297,8 +296,8 @@ fun DnsContent(state: AppState) {
 
 @Composable
 fun CertContent(state: AppState) {
-    val s = state.core.settings
-    val sess = state.core.session
+    val s = state.settings
+    val sess = state.session
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Управление сертификатом") { state.back() }
         Card(
@@ -324,14 +323,14 @@ fun CertContent(state: AppState) {
             }
         }
         ToggleRow("Расширенный сертификат", "1 год, Mode=persistent", s.extendedCert) { v ->
-            state.core.updateSettings { it.copy(extendedCert = v) }
+            state.updateSettings { it.copy(extendedCert = v) }
             state.tick++
         }
         DividerLine()
         SettingsRow("Перевыпустить сертификат", "Новый ключ WireGuard") {
             state.run {
                 state.log("Перевыпуск сертификата…")
-                state.core.refreshCertificate()
+                state.refreshCertificate()
                 state.log("Сертификат обновлён")
                 state.tick++
             }
@@ -352,8 +351,8 @@ fun AboutContent(state: AppState) {
             Column(Modifier.padding(16.dp)) {
                 Text("PVPN-Next для Windows", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
-                Text("Версия ${AppVersion.VERSION}", style = MaterialTheme.typography.bodyMedium)
-                Text(AppVersion.REPO_URL, style = MaterialTheme.typography.bodyMedium, color = ProtonPalette.Portage)
+                Text("Версия ${AppInfo.VERSION}", style = MaterialTheme.typography.bodyMedium)
+                Text(AppInfo.REPO_URL, style = MaterialTheme.typography.bodyMedium, color = ProtonPalette.Portage)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Неофициальный порт Proton VPN-Next (Android, GPL-3.0). Не связан с Proton AG.",

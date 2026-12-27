@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.core
+package ru.protonmod.next.desktop.data.tunnel
 
 import java.io.File
 

@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ru.protonmod.next"
-version = "2.0.0"
+version = "2.1.0"
 
 kotlin {
     jvmToolchain(17)
@@ -28,7 +28,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "PVPN-Next"
-            packageVersion = "2.0.0"
+            packageVersion = "2.1.0"
             description = "Proton VPN-Next for Windows"
             vendor = "pvpn-next-win"
             windows {

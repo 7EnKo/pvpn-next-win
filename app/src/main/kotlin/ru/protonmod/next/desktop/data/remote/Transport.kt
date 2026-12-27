@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.core
+package ru.protonmod.next.desktop.data.remote
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject

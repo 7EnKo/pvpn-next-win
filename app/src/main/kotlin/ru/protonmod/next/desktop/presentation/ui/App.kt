@@ -1,5 +1,6 @@
-package ru.protonmod.next.desktop.ui
+package ru.protonmod.next.desktop.presentation.ui
 
+import ru.protonmod.next.desktop.presentation.AppState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,8 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonObject
-import ru.protonmod.next.desktop.core.int
-import ru.protonmod.next.desktop.core.str
 import java.util.Locale
 
 fun countryName(cc: String): String {
@@ -198,23 +197,23 @@ private fun HomeContent(state: AppState) {
 
         Spacer(Modifier.height(20.dp))
 
-        val current = state.selected.ifBlank { state.core.settings.lastServer }
-        val serverObj = remember(current, state.servers) { state.servers.firstOrNull { it.str("Name") == current } }
+        val current = state.selected.ifBlank { state.settings.lastServer }
+        val serverObj = remember(current, state.servers) { state.servers.firstOrNull { it.name == current } }
         Card(
             colors = CardDefaults.cardColors(containerColor = ProtonPalette.BalticSea),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CountryBadge(serverObj?.str("ExitCountry") ?: "")
+                CountryBadge(serverObj?.country ?: "")
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (serverObj != null) countryName(serverObj.str("ExitCountry")) else "Сервер не выбран",
+                        if (serverObj != null) countryName(serverObj.country) else "Сервер не выбран",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        serverObj?.str("Name") ?: "Нажмите «Страны», чтобы выбрать",
+                        serverObj?.name ?: "Нажмите «Страны», чтобы выбрать",
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -224,12 +223,12 @@ private fun HomeContent(state: AppState) {
             }
         }
 
-        if (state.core.settings.recentServers.isNotEmpty()) {
+        if (state.settings.recentServers.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
             Text("Недавние", color = ProtonPalette.Dolphin, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth()) {
-                state.core.settings.recentServers.take(4).forEach { name ->
+                state.settings.recentServers.take(4).forEach { name ->
                     RecentRow(name) {
                         state.selected = name
                         if (!state.connected) state.ensureLoginThenConnect(name)
@@ -299,8 +298,8 @@ private fun CountriesContent(state: AppState) {
 
         val groups = remember(state.servers, query) {
             state.servers
-                .groupBy { it.str("ExitCountry").uppercase().ifBlank { "??" } }
-                .map { (cc, list) -> Triple(cc, list.size, list.minOf { it.int("Load", 100) }) }
+                .groupBy { it.country.ifBlank { "??" } }
+                .map { (cc, list) -> Triple(cc, list.size, list.minOf { it.load }) }
                 .filter { (cc, _, _) -> query.isBlank() || cc.contains(query.trim(), true) || countryName(cc).contains(query.trim(), true) }
                 .sortedByDescending { it.second }
         }
@@ -318,9 +317,8 @@ private fun CountriesContent(state: AppState) {
                 TextButton(onClick = {
                     state.run {
                         state.log("Гостевой вход…")
-                        state.core.guestLogin { m -> state.log(m) }
-                        state.loggedIn = true
-                        state.servers = state.core.fetchServers { m -> state.log(m) }
+                        state.guestLogin { m -> state.log(m) }
+                                                state.servers = state.fetchServers { m -> state.log(m) }
                         state.log("")
                     }
                 }) { Text("Загрузить серверы", color = ProtonPalette.Portage) }

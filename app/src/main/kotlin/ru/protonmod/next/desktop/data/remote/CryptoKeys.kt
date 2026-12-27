@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.core
+package ru.protonmod.next.desktop.data.remote
 
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import java.security.MessageDigest

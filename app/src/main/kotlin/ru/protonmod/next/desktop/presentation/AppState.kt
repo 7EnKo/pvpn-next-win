@@ -1,0 +1,137 @@
+package ru.protonmod.next.desktop.presentation
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import ru.protonmod.next.desktop.di.AppContainer
+import ru.protonmod.next.desktop.domain.model.AppInfo
+import ru.protonmod.next.desktop.domain.model.Server
+import ru.protonmod.next.desktop.domain.model.Session
+import ru.protonmod.next.desktop.domain.model.Settings
+
+/** Состояние экранов; вся работа с сетью/системой идёт через use cases. */
+class AppState(val container: AppContainer, val scope: CoroutineScope) {
+    var settings by mutableStateOf(container.settingsRepository.load())
+    var session by mutableStateOf(container.sessionRepository.load())
+    var screen by mutableStateOf("home")
+    var busy by mutableStateOf(false)
+    var log by mutableStateOf("")
+    var error by mutableStateOf("")
+    var servers by mutableStateOf<List<Server>>(container.serversCached())
+    var connected by mutableStateOf(container.checkTunnel.isUp())
+    var version by mutableStateOf(AppInfo.VERSION)
+    var selected by mutableStateOf(settings.lastServer)
+    var tick by mutableStateOf(0)
+
+    val loggedIn: Boolean get() = session.loggedIn
+
+    fun refreshTunnel() {
+        connected = container.checkTunnel.isUp()
+        tick++
+    }
+
+    fun go(target: String) {
+        screen = target
+        error = ""
+    }
+
+    fun back() {
+        screen = when (screen) {
+            "split", "api", "awg", "dns", "cert", "about" -> "settings"
+            "countries", "settings" -> "home"
+            else -> "home"
+        }
+        error = ""
+    }
+
+    fun run(block: suspend () -> Unit) {
+        if (busy) return
+        scope.launch(Dispatchers.IO) {
+            busy = true
+            error = ""
+            try {
+                block()
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun log(msg: String) {
+        log = msg
+    }
+
+    // --- use case wrappers -------------------------------------------------
+    fun updateSettings(block: (Settings) -> Settings) {
+        settings = container.updateSettings(block)
+    }
+
+    fun guestLogin(onLog: (String) -> Unit = {}) {
+        session = container.guestLogin(onLog)
+    }
+
+    fun fetchServers(onLog: (String) -> Unit = {}): List<Server> {
+        val list = container.fetchServers(session, onLog)
+        servers = list
+        return list
+    }
+
+    fun refreshCertificate() {
+        session = container.refreshCertificate(session)
+    }
+
+    fun logout() {
+        container.logout(session)
+        session = container.sessionRepository.load()
+        servers = emptyList()
+        connected = false
+        tick++
+    }
+
+    fun ensureLoginThenConnect(server: String? = null) {
+        run {
+            if (!session.loggedIn) {
+                log("Гостевой вход…")
+                guestLogin { m -> log(m) }
+            }
+            if (servers.isEmpty()) {
+                log("Загрузка списка серверов…")
+                fetchServers { m -> log(m) }
+            }
+            val target = server ?: pickQuickServer()
+            if (target == null) {
+                error = "Нет доступных серверов"
+                return@run
+            }
+            log("Подключение…")
+            val res = container.connect(session, target) { m -> log(m) }
+            session = container.sessionRepository.load()
+            settings = container.settingsRepository.load()
+            if (res.ok) {
+                selected = target
+                log("")
+            } else {
+                error = res.message
+            }
+            refreshTunnel()
+        }
+    }
+
+    fun disconnect() {
+        run {
+            log("Отключение…")
+            container.disconnect()
+            log("")
+            refreshTunnel()
+        }
+    }
+
+    fun pickQuickServer(): String? = container.pickServer.quick()
+
+    fun serverByCountry(cc: String): String? = container.pickServer.byCountry(cc)
+}

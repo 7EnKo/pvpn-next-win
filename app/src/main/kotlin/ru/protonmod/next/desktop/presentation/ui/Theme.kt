@@ -1,4 +1,4 @@
-package ru.protonmod.next.desktop.ui
+package ru.protonmod.next.desktop.presentation.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

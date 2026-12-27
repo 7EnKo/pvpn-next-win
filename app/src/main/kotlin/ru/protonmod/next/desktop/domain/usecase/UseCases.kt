@@ -158,6 +158,8 @@ class ConnectUseCase(
             }
 
             if (state == "up" && rx > 0) {
+                // Закрываем утечку DNS: все запросы имён идут только через туннель.
+                runCatching { tunnel.lockDns(dns) }
                 val recent = (listOf(server.name) + s.recentServers.filter { it != server.name }).take(8)
                 settings.save(s.copy(lastServer = server.name, recentServers = recent))
                 return OperationResult(true, "Туннель установлен (${server.name}). Служба: $state, трафик пошёл.")
@@ -166,6 +168,7 @@ class ConnectUseCase(
             tunnel.uninstall()
             Thread.sleep(pollMs)
         }
+        runCatching { tunnel.unlockDns() }
         return OperationResult(
             false,
             "Туннель ${server.name} поднят (служба: $lastState), но трафик не пошёл за $attempts попыток. Попробуйте другую страну.",
@@ -176,6 +179,7 @@ class ConnectUseCase(
 /** Отключение туннеля. */
 class DisconnectUseCase(private val tunnel: TunnelRepository) {
     operator fun invoke(): OperationResult {
+        runCatching { tunnel.unlockDns() }
         val r = tunnel.uninstall()
         return if (r.ok) OperationResult(true, r.message.ifBlank { "Туннель отключён." }) else r
     }

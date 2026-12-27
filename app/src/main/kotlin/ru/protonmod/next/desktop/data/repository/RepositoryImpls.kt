@@ -95,6 +95,10 @@ class WireGuardTunnelRepositoryImpl(private val confFile: File) : TunnelReposito
 
     override fun rxBytes(): Long = Tunnel.rxBytes()
 
+    override fun lockDns(dnsServers: List<String>): String = Tunnel.lockDns(dnsServers)
+
+    override fun unlockDns(): String = Tunnel.unlockDns()
+
     override fun supportsAwg(): Boolean {
         val tool = Tunnel.findTool() ?: return true
         return tool.kind != "wireguard"

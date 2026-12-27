@@ -72,6 +72,53 @@ object Tunnel {
         return false to "Не удалось отключить туннель (код $code): ${out.trim().ifBlank { "нет прав администратора" }}"
     }
 
+    /** Выполнить PowerShell-скрипт и вернуть вывод. */
+    fun ps(script: String): String {
+        return try {
+            val p = ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script)
+                .redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            out.trim()
+        } catch (e: Exception) {
+            e.message ?: "error"
+        }
+    }
+
+    /**
+     * Привязывает DNS к туннелю, чтобы запросы не уходили провайдеру:
+     *  - NRPT-правило для всех имён → DNS туннеля (идёт только через VPN);
+     *  - отключает «умное» многодомное разрешение имён Windows;
+     *  - поднимает приоритет интерфейса туннеля.
+     */
+    fun lockDns(dnsServers: List<String>, name: String = TUNNEL_NAME): String {
+        val servers = dnsServers.filter { it.isNotBlank() }
+        if (servers.isEmpty()) return "no dns servers"
+        val list = servers.joinToString(",")
+        val script = listOf(
+            "Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { \$_.Comment -eq 'PVPN-Next' } | Remove-DnsClientNrptRule -Force -ErrorAction SilentlyContinue",
+            "Add-DnsClientNrptRule -Namespace '.' -NameServers $list -Comment 'PVPN-Next' -ErrorAction Stop | Out-Null",
+            "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableSmartNameResolution' -Value 1 -Type DWord -ErrorAction SilentlyContinue",
+            "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableParallelAandAAAA' -Value 1 -Type DWord -ErrorAction SilentlyContinue",
+            "Restart-Service Dnscache -Force -ErrorAction SilentlyContinue",
+            "Set-NetIPInterface -InterfaceAlias '$name' -InterfaceMetric 1 -ErrorAction SilentlyContinue",
+            "'dns-locked: $list'",
+        ).joinToString("; ")
+        return ps(script)
+    }
+
+    /** Снимает DNS-блокировку туннеля. */
+    fun unlockDns(): String {
+        val script = listOf(
+            "Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { \$_.Comment -eq 'PVPN-Next' } | Remove-DnsClientNrptRule -Force -ErrorAction SilentlyContinue",
+            "Remove-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableSmartNameResolution' -ErrorAction SilentlyContinue",
+            "Remove-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableParallelAandAAAA' -ErrorAction SilentlyContinue",
+            "Restart-Service Dnscache -Force -ErrorAction SilentlyContinue",
+            "'dns-unlocked'",
+        ).joinToString("; ")
+        return ps(script)
+    }
+
     /** Байты, принятые из туннеля (0 = рукопожатие не состоялось). */
     fun rxBytes(name: String = TUNNEL_NAME): Long {
         return try {

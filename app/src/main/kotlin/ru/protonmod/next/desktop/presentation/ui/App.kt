@@ -296,12 +296,21 @@ private fun CountriesContent(state: AppState) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         )
 
+        if (state.error.isNotBlank()) {
+            Text(
+                state.error,
+                color = ProtonPalette.Mauvelous,
+                fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
         val groups = remember(state.servers, query) {
             state.servers
                 .groupBy { it.country.ifBlank { "??" } }
-                .map { (cc, list) -> Triple(cc, list.size, list.minOf { it.load }) }
-                .filter { (cc, _, _) -> query.isBlank() || cc.contains(query.trim(), true) || countryName(cc).contains(query.trim(), true) }
-                .sortedByDescending { it.second }
+                .map { (cc, list) -> CountryGroup(cc, list.size, list.minOf { it.load }, list.any { it.free }) }
+                .filter { g -> query.isBlank() || g.cc.contains(query.trim(), true) || countryName(g.cc).contains(query.trim(), true) }
+                .sortedWith(compareByDescending<CountryGroup> { it.free }.thenByDescending { it.count })
         }
 
         if (groups.isEmpty()) {
@@ -328,28 +337,39 @@ private fun CountriesContent(state: AppState) {
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                items(groups, key = { it.first }) { (cc, count, _) ->
+                items(groups, key = { it.cc }) { g ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(16.dp)).background(ProtonPalette.BalticSea)
                             .clickable(enabled = !state.busy) {
-                                val name = state.serverByCountry(cc)
+                                if (!g.free) {
+                                    state.error = "${countryName(g.cc)}: только подписка PRO, бесплатных серверов нет."
+                                    return@clickable
+                                }
+                                val name = state.serverByCountry(g.cc)
                                 if (name != null) {
                                     state.selected = name
                                     state.go("home")
                                     state.ensureLoginThenConnect(name)
+                                } else {
+                                    state.error = "${countryName(g.cc)}: нет доступных бесплатных серверов."
                                 }
                             }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CountryBadge(cc)
+                        CountryBadge(g.cc)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(countryName(cc), style = MaterialTheme.typography.titleMedium)
-                            Text("$count серверов", style = MaterialTheme.typography.bodyMedium)
+                            Text(countryName(g.cc), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (g.free) "${g.count} серверов" else "PRO · ${g.count} серверов",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (g.free) ProtonPalette.Dolphin else ProtonPalette.Portage,
+                            )
                         }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = ProtonPalette.Dolphin)
+                        if (g.free) Icon(Icons.Rounded.ChevronRight, null, tint = ProtonPalette.Dolphin)
+                        else Text("PRO", color = ProtonPalette.Portage, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
             }
@@ -386,3 +406,5 @@ fun SectionTitle(text: String) {
 fun DividerLine() {
     HorizontalDivider(color = ProtonPalette.Bastille, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
 }
+
+private data class CountryGroup(val cc: String, val count: Int, val load: Int, val free: Boolean)

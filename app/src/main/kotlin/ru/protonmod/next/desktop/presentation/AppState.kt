@@ -107,10 +107,17 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
                 log("Загрузка списка серверов…")
                 fetchServers { m -> log(m) }
             }
-            val target = server ?: pickQuickServer()
+            // Выбор пользователя → последний сервер → быстрый бесплатный.
+            // Платные (PRO) серверы не подключаются: для них нет трафика на гостевом тарифе.
+            val preferred = server ?: selected.ifBlank { settings.lastServer }
+            val known = servers.firstOrNull { it.name.equals(preferred, ignoreCase = true) }
+            val target = if (known != null && known.free) preferred else pickQuickServer()
             if (target == null) {
-                error = "Нет доступных серверов"
+                error = "Нет доступных бесплатных серверов. Обновите список серверов."
                 return@run
+            }
+            if (preferred.isNotBlank() && target != preferred) {
+                log("Сервер $preferred недоступен на бесплатном тарифе — подключаемся к $target")
             }
             log("Подключение…")
             val res = container.connect(session, target) { m -> log(m) }

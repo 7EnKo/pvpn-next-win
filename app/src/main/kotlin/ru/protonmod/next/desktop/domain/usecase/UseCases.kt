@@ -69,7 +69,7 @@ class FetchServersUseCase(private val servers: ServerRepository) {
     operator fun invoke(session: Session, log: (String) -> Unit = {}): List<Server> = servers.fetch(session, log)
 }
 
-/** Подключение к серверу по имени. */
+/** Подключение к серверу по имени: только бесплатные и только живые узлы. */
 class ConnectUseCase(
     private val servers: ServerRepository,
     private val tunnel: TunnelRepository,
@@ -77,6 +77,9 @@ class ConnectUseCase(
     private val settings: SettingsRepository,
     private val sessions: SessionRepository,
     private val ensureCertificate: EnsureCertificateUseCase,
+    private val attempts: Int = 3,
+    private val handshakeTimeoutMs: Long = 15_000,
+    private val pollMs: Long = 500,
 ) {
     operator fun invoke(session: Session, serverName: String, log: (String) -> Unit = {}): OperationResult {
         if (!session.loggedIn) return OperationResult(false, "Нет активной сессии. Выполните гостевой вход.")
@@ -87,6 +90,15 @@ class ConnectUseCase(
             ?: all.firstOrNull { it.name.contains(serverName, ignoreCase = true) }
             ?: return OperationResult(false, "Сервер '$serverName' не найден в кэше. Обновите список серверов.")
 
+        if (!server.free) {
+            return OperationResult(false, "${server.name}: сервер только для подписки PRO. Выберите бесплатную страну.")
+        }
+
+        val candidates = server.usablePhysical
+        if (candidates.isEmpty()) {
+            return OperationResult(false, "У сервера ${server.name} нет доступных физических узлов (все нездоровы).")
+        }
+
         val s = settings.load()
         var active = session
         val now = Instant.now().epochSecond
@@ -94,42 +106,63 @@ class ConnectUseCase(
             runCatching { active = ensureCertificate(session, s.extendedCert, force = true) }
         }
 
-        val physical = server.physical.firstOrNull { it.publicKey.isNotBlank() && it.endpoint.isNotBlank() }
-            ?: return OperationResult(false, "Нет физических узлов для ${server.name}")
-
         val plan = split.plan(s)
         plan.notes.forEach { log("Split tunnel: $it") }
 
         val awg = if (s.useAwg && tunnel.supportsAwg()) parseAwgString(s.awg) else AwgParams()
         val dns = active.vpnDns.split(",").filter { it.isNotBlank() }.ifEmpty { listOf(s.dns) }
-        val conf = buildWireguardConf(
-            privateKeyB64 = active.wgPrivateKey,
-            serverPublicKeyB64 = physical.publicKey,
-            endpointIp = physical.endpoint,
-            endpointPort = 51820,
-            localIpv4 = active.vpnIpv4.ifBlank { "10.2.0.2" },
-            localIpv6 = active.vpnIpv6,
-            dnsServers = dns,
-            allowedIps = plan.allowedIps,
-            awg = awg,
-        )
-        val path = tunnel.writeConfig(conf)
-        log("Подключение к ${server.name} через ${physical.domain.ifBlank { physical.exitIp }}…")
-        tunnel.uninstall()
-        val result = tunnel.install(path)
-        if (!result.ok) return result
 
-        var state = tunnel.status()
-        var waited = 0
-        while (state != "up" && waited < 40) {
-            Thread.sleep(500)
-            waited++
-            state = tunnel.status()
+        var lastState = "unknown"
+        for (attempt in 1..attempts.coerceAtLeast(1)) {
+            val physical = candidates[(attempt - 1) % candidates.size]
+            val conf = buildWireguardConf(
+                privateKeyB64 = active.wgPrivateKey,
+                serverPublicKeyB64 = physical.publicKey,
+                endpointIp = physical.endpoint,
+                endpointPort = 51820,
+                localIpv4 = active.vpnIpv4.ifBlank { "10.2.0.2" },
+                localIpv6 = active.vpnIpv6,
+                dnsServers = dns,
+                allowedIps = plan.allowedIps,
+                awg = awg,
+            )
+            val path = tunnel.writeConfig(conf)
+            log("Подключение к ${server.name} через ${physical.domain.ifBlank { physical.exitIp }} (попытка $attempt из $attempts)…")
+            tunnel.uninstall()
+            val result = tunnel.install(path)
+            if (!result.ok) return result
+
+            var state = tunnel.status()
+            var waited = 0L
+            while (state != "up" && waited < 20_000) {
+                Thread.sleep(pollMs)
+                waited += pollMs
+                state = tunnel.status()
+            }
+            lastState = state
+
+            // Ждём подтверждения рукопожатия: служба может быть Running, а трафик не идти.
+            var rx = tunnel.rxBytes()
+            var hs = 0L
+            while (rx <= 0 && hs < handshakeTimeoutMs) {
+                Thread.sleep(pollMs)
+                hs += pollMs
+                rx = tunnel.rxBytes()
+            }
+
+            if (state == "up" && rx > 0) {
+                val recent = (listOf(server.name) + s.recentServers.filter { it != server.name }).take(8)
+                settings.save(s.copy(lastServer = server.name, recentServers = recent))
+                return OperationResult(true, "Туннель установлен (${server.name}). Служба: $state, трафик пошёл.")
+            }
+            log("Рукопожатие не прошло (${server.name}, попытка $attempt из $attempts), пробуем снова…")
+            tunnel.uninstall()
+            Thread.sleep(pollMs)
         }
-
-        val recent = (listOf(server.name) + s.recentServers.filter { it != server.name }).take(8)
-        settings.save(s.copy(lastServer = server.name, recentServers = recent))
-        return OperationResult(true, "Туннель установлен (${server.name}). Служба: $state. ${result.message}")
+        return OperationResult(
+            false,
+            "Туннель ${server.name} поднят (служба: $lastState), но трафик не пошёл за $attempts попыток. Попробуйте другую страну.",
+        )
     }
 }
 
@@ -160,7 +193,7 @@ class CheckTunnelUseCase(private val tunnel: TunnelRepository) {
     fun status(): String = tunnel.status()
 }
 
-/** Выбор быстрого сервера (минимальная загрузка, бесплатный тариф). */
+/** Выбор быстрого сервера: только бесплатные (Tier=0) серверы. */
 class PickServerUseCase(private val servers: ServerRepository) {
     fun quick(): String? = pick(servers.cached())
 
@@ -170,8 +203,8 @@ class PickServerUseCase(private val servers: ServerRepository) {
     }
 
     private fun pick(list: List<Server>): String? {
-        if (list.isEmpty()) return null
-        val free = list.filter { it.tier == 0 }.ifEmpty { list }
+        val free = list.filter { it.free && it.usablePhysical.isNotEmpty() }
+        if (free.isEmpty()) return null
         return free.minByOrNull { it.load }?.name
     }
 }

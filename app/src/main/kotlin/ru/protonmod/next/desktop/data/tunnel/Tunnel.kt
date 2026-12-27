@@ -72,6 +72,21 @@ object Tunnel {
         return false to "Не удалось отключить туннель (код $code): ${out.trim().ifBlank { "нет прав администратора" }}"
     }
 
+    /** Байты, принятые из туннеля (0 = рукопожатие не состоялось). */
+    fun rxBytes(name: String = TUNNEL_NAME): Long {
+        return try {
+            val p = ProcessBuilder(
+                "powershell.exe", "-NoProfile", "-Command",
+                "(Get-NetAdapterStatistics -Name '$name' -ErrorAction SilentlyContinue).ReceivedBytes",
+            ).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            out.lineSequence().map { it.trim().toLongOrNull() }.firstOrNull { it != null } ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
     /** Best-effort status via sc.exe: "up", "down" or "unknown". */
     fun status(name: String = TUNNEL_NAME): String {
         for (svc in listOf("WireGuardTunnel\$$name", "AmneziaWGTunnel\$$name", name)) {

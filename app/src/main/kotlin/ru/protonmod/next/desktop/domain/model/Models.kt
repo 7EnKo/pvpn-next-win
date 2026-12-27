@@ -61,8 +61,16 @@ data class PhysicalServer(
     val publicKey: String,
     val exitIp: String,
     val domain: String,
+    val status: Int = 1,
+    val servicesDown: Int = 0,
 ) {
     val endpoint: String get() = exitIp.ifBlank { domain }
+
+    /** Узел принимает трафик: Status=1 и нет упавших сервисов (ServicesDown=0). */
+    val healthy: Boolean get() = status == 1 && servicesDown == 0
+
+    /** Годен для подключения: здоров и заполнены ключ/адрес. */
+    val usable: Boolean get() = healthy && publicKey.isNotBlank() && endpoint.isNotBlank()
 }
 
 /** Логический сервер Proton (то, что видит пользователь в списке стран). */
@@ -74,6 +82,12 @@ data class Server(
     val load: Int,
     val physical: List<PhysicalServer>,
 ) {
+    /** Бесплатный сервер (Tier=0): доступен гостевому тарифу. */
+    val free: Boolean get() = tier == 0
+
+    /** Физические узлы, готовые принимать трафик. */
+    val usablePhysical: List<PhysicalServer> get() = physical.filter { it.usable }
+
     companion object {
         fun fromJson(o: JsonObject): Server = Server(
             id = o.str("ID"),
@@ -86,6 +100,8 @@ data class Server(
                     publicKey = it.str("X25519PublicKey"),
                     exitIp = it.str("ExitIP"),
                     domain = it.str("Domain"),
+                    status = it.int("Status", 1),
+                    servicesDown = it.int("ServicesDown", 0),
                 )
             } ?: emptyList(),
         )

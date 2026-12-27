@@ -37,6 +37,8 @@ interface TunnelRepository {
     fun install(configPath: String): OperationResult
     fun uninstall(): OperationResult
     fun status(): String
+    /** Сколько байт пришло из туннеля: >0 значит рукопожатие состоялось. */
+    fun rxBytes(): Long = 0
     fun supportsAwg(): Boolean
 }
 

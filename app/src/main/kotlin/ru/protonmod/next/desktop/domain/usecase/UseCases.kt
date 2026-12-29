@@ -78,7 +78,7 @@ class ConnectUseCase(
     private val sessions: SessionRepository,
     private val ensureCertificate: EnsureCertificateUseCase,
     private val attempts: Int = 3,
-    private val handshakeTimeoutMs: Long = 15_000,
+    private val handshakeTimeoutMs: Long = 8_000,
     private val pollMs: Long = 500,
 ) {
     operator fun invoke(session: Session, serverName: String, log: (String) -> Unit = {}): OperationResult {
@@ -139,9 +139,11 @@ class ConnectUseCase(
             }
             if (!result.ok) return result
 
+            // Пока служба поднята, весь трафик системы идёт в туннель и без рукопожатия
+            // просто теряется — поэтому ждём недолго: живой узел отвечает за доли секунды.
             var state = tunnel.status()
             var waited = 0L
-            while (state != "up" && waited < 20_000) {
+            while (state != "up" && waited < 12_000) {
                 Thread.sleep(pollMs)
                 waited += pollMs
                 state = tunnel.status()

@@ -100,8 +100,14 @@ object Tunnel {
     /**
      * Привязывает DNS к туннелю, чтобы запросы не уходили провайдеру:
      *  - NRPT-правило для всех имён → DNS туннеля (идёт только через VPN);
-     *  - отключает «умное» многодомное разрешение имён Windows;
      *  - поднимает приоритет интерфейса туннеля.
+     *
+     * Раньше здесь ещё перезапускалась служба DNS-клиента (Restart-Service Dnscache -Force)
+     * и правились глобальные ключи реестра Dnscache. Перезапуск с -Force останавливает
+     * и зависимые службы (в том числе Network Location Awareness), то есть на пару секунд
+     * перезагружается сетевая подсистема всей системы: все приложения разом получают
+     * «сеть изменилась», проводник и браузеры подвисают, хотя процессор простаивает.
+     * NRPT-правило применяется сразу, без перезапуска служб, и снимается в unlockDns().
      */
     fun lockDns(dnsServers: List<String>, name: String = TUNNEL_NAME): String {
         val servers = dnsServers.filter { it.isNotBlank() }
@@ -110,9 +116,6 @@ object Tunnel {
         val script = listOf(
             "Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { \$_.Comment -eq 'PVPN-Next' } | Remove-DnsClientNrptRule -Force -ErrorAction SilentlyContinue",
             "Add-DnsClientNrptRule -Namespace '.' -NameServers $list -Comment 'PVPN-Next' -ErrorAction Stop | Out-Null",
-            "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableSmartNameResolution' -Value 1 -Type DWord -ErrorAction SilentlyContinue",
-            "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableParallelAandAAAA' -Value 1 -Type DWord -ErrorAction SilentlyContinue",
-            "Restart-Service Dnscache -Force -ErrorAction SilentlyContinue",
             "Set-NetIPInterface -InterfaceAlias '$name' -InterfaceMetric 1 -ErrorAction SilentlyContinue",
             "'dns-locked: $list'",
         ).joinToString("; ")
@@ -123,9 +126,9 @@ object Tunnel {
     fun unlockDns(): String {
         val script = listOf(
             "Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { \$_.Comment -eq 'PVPN-Next' } | Remove-DnsClientNrptRule -Force -ErrorAction SilentlyContinue",
+            // Чистим глобальные ключи, которые ставили версии 2.3.4 и старше (без перезапуска служб).
             "Remove-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableSmartNameResolution' -ErrorAction SilentlyContinue",
             "Remove-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters' -Name 'DisableParallelAandAAAA' -ErrorAction SilentlyContinue",
-            "Restart-Service Dnscache -Force -ErrorAction SilentlyContinue",
             "'dns-unlocked'",
         ).joinToString("; ")
         return ps(script)

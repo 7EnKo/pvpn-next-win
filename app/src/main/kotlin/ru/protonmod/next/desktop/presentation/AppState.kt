@@ -71,7 +71,12 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
     }
 
     fun log(msg: String) {
-        if (log != msg) log = msg
+        if (log != msg) {
+            log = msg
+            // Метка фазы в ui.log: по ней видно, на каком шаге случилось замирание интерфейса.
+            UiWatchdog.note = msg
+            UiLog.w("log: $msg")
+        }
     }
 
     // --- use case wrappers -------------------------------------------------

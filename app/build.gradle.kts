@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ru.protonmod.next"
-version = "2.3.5"
+version = "2.3.6"
 
 kotlin {
     jvmToolchain(17)

@@ -14,6 +14,7 @@ import androidx.compose.ui.window.rememberWindowState
 import ru.protonmod.next.desktop.cli.Cli
 import ru.protonmod.next.desktop.di.AppContainer
 import ru.protonmod.next.desktop.presentation.AppState
+import ru.protonmod.next.desktop.presentation.UiWatchdog
 import ru.protonmod.next.desktop.presentation.ui.App
 import ru.protonmod.next.desktop.presentation.ui.WindowDragController
 import com.sun.jna.Library
@@ -28,6 +29,8 @@ fun main(args: Array<String>) {
         Cli.run(args)
         return
     }
+    // Сторож замираний UI-потока: пишет в ui.log, если окно перестало отвечать.
+    UiWatchdog.start()
     application {
         val container = remember { AppContainer() }
         val scope = rememberCoroutineScope()

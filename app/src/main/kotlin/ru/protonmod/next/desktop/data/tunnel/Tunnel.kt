@@ -144,6 +144,21 @@ object Tunnel {
      * ~90 таких запусков, и всё это время машина была занята фоновой работой.
      */
     fun awaitRx(name: String = TUNNEL_NAME, timeoutMs: Long): Long {
+        // На Windows ждём молча, опрашивая счётчик адаптера через iphlpapi: ни PowerShell,
+        // ни других процессов при этом не запускается.
+        if (Win32.hasInterfaceApi) {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (true) {
+                val iface = Win32.interfaces()?.firstOrNull { it.alias.equals(name, ignoreCase = true) }
+                if (iface != null && iface.inOctets > 0) return iface.inOctets
+                if (System.currentTimeMillis() >= deadline) return 0L
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                    return 0L
+                }
+            }
+        }
         val script = "\$n='$name'; \$end=(Get-Date).AddMilliseconds($timeoutMs); \$v=0; " +
             "while ((Get-Date) -lt \$end) { " +
             "\$x=(Get-NetAdapterStatistics -Name \$n -ErrorAction SilentlyContinue).ReceivedBytes; " +
@@ -156,6 +171,10 @@ object Tunnel {
 
     /** Байты, принятые из туннеля (0 = рукопожатие не состоялось). */
     fun rxBytes(name: String = TUNNEL_NAME): Long {
+        // На Windows читаем счётчик адаптера напрямую из таблицы интерфейсов — без процессов.
+        if (Win32.hasInterfaceApi) {
+            return Win32.interfaces()?.firstOrNull { it.alias.equals(name, ignoreCase = true) }?.inOctets ?: 0L
+        }
         return try {
             val p = ProcessBuilder(
                 "powershell.exe", "-NoProfile", "-Command",
@@ -176,9 +195,20 @@ object Tunnel {
         return listOf(first, second, name)
     }
 
-    /** Best-effort status via sc.exe: "up", "down" or "unknown". */
+    /** Best-effort status: "up", "down" or "unknown". */
     fun status(name: String = TUNNEL_NAME): String {
-        for (svc in serviceNames(name)) {
+        val names = serviceNames(name)
+        // На Windows состояние службы спрашиваем у диспетчера служб (JNA) — без sc.exe.
+        if (Win32.hasServiceApi) {
+            for (svc in names) {
+                when (Win32.serviceState(svc)) {
+                    Win32.SERVICE_RUNNING -> return "up"
+                    Win32.SERVICE_STOPPED -> return "down"
+                }
+            }
+            return "unknown"
+        }
+        for (svc in names) {
             try {
                 val p = ProcessBuilder("sc.exe", "query", svc).redirectErrorStream(true).start()
                 val out = p.inputStream.bufferedReader().readText().lowercase()

@@ -128,7 +128,9 @@ class ConnectUseCase(
             )
             val path = tunnel.writeConfig(conf)
             log("Подключение к ${server.name} через ${physical.domain.ifBlank { physical.exitIp }} (попытка $attempt из $attempts)…")
-            tunnel.uninstall()
+            // Снимаем туннель, только если служба вообще есть: лишний запуск wireguard.exe
+            // на каждую попытку — лишняя работа для системы.
+            if (tunnel.status() != "unknown") tunnel.uninstall()
             var result = tunnel.install(path)
             // Служба удаляется асинхронно: если предыдущий туннель ещё снимается, повторяем установку.
             var installTries = 0
@@ -156,7 +158,12 @@ class ConnectUseCase(
 
             if (state == "up" && rx > 0) {
                 // Закрываем утечку DNS: все запросы имён идут только через туннель.
-                runCatching { tunnel.lockDns(dns) }
+                // Привязка DNS — это один вызов PowerShell (NRPT-правило), поэтому уводим его
+                // с пути подключения: окно уже показывает «VPN активен», не дожидаясь его.
+                Thread({ runCatching { tunnel.lockDns(dns) } }, "lock-dns").apply {
+                    isDaemon = true
+                    start()
+                }
                 val recent = (listOf(server.name) + s.recentServers.filter { it != server.name }).take(8)
                 settings.save(s.copy(lastServer = server.name, recentServers = recent))
                 return OperationResult(true, "Туннель установлен (${server.name}). Служба: $state, трафик пошёл.")

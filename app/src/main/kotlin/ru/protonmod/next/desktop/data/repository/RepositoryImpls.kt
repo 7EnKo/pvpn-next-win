@@ -68,7 +68,9 @@ class ProtonServerRepositoryImpl(
         log("Загрузка списка серверов…")
         val arr = api.create().fetchServers(session.accessToken, session.sessionId)
         cache.saveRaw(arr)
-        return arr.mapNotNull { it as? kotlinx.serialization.json.JsonObject }.map { Server.fromJson(it) }
+        val list = arr.mapNotNull { it as? kotlinx.serialization.json.JsonObject }.map { Server.fromJson(it) }
+        cache.remember(list)
+        return list
     }
 
     override fun cached(): List<Server> = cache.load()

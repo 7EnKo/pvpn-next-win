@@ -45,10 +45,12 @@ class FakeTunnelRepo(var rx: Long = 0) : TunnelRepository {
     var lastConf = ""
     var installOk = true
     var state = "up"
+    /** Если задано — status() отдаёт значения из очереди, затем state. */
+    var statusQueue: ArrayDeque<String>? = null
     override fun writeConfig(text: String): String { lastConf = text; return "test.conf" }
     override fun install(configPath: String): OperationResult { installs++; return OperationResult(installOk, "installed") }
     override fun uninstall(): OperationResult { uninstalls++; return OperationResult(true, "removed") }
-    override fun status(): String = state
+    override fun status(): String = statusQueue?.removeFirstOrNull() ?: state
     override fun rxBytes(): Long = rx
     override fun supportsAwg(): Boolean = true
 }

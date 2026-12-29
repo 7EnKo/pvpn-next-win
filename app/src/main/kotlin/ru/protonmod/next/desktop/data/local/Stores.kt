@@ -40,19 +40,34 @@ class JsonSessionRepository(private val file: File) : SessionRepository {
 
 /** servers.json — кэш ответа API. */
 class JsonServerCache(private val file: File) {
+    // Разобранный список держим в памяти: за одно подключение его читали несколько раз
+    // (выбор сервера, повторные попытки), а это чтение файла и разбор JSON.
+    @Volatile private var memo: List<Server>? = null
+
+    @Synchronized
     fun saveRaw(array: JsonArray) {
         runCatching {
             file.parentFile?.mkdirs()
             file.writeText(array.toString())
         }
+        memo = null
     }
 
+    /** Запомнить уже разобранный список (после fetch, чтобы не разбирать файл заново). */
+    fun remember(list: List<Server>) {
+        memo = list
+    }
+
+    @Synchronized
     fun load(): List<Server> {
+        memo?.let { return it }
         if (!file.isFile) return emptyList()
-        return runCatching {
+        val list = runCatching {
             (json.parseToJsonElement(file.readText()) as JsonArray)
                 .mapNotNull { it as? JsonObject }
                 .map { Server.fromJson(it) }
         }.getOrElse { emptyList() }
+        memo = list
+        return list
     }
 }

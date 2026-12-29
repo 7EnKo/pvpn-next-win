@@ -69,6 +69,26 @@ class ConnectUseCaseTest {
     }
 
     @Test
+    fun `no uninstall attempt when no tunnel service exists`() {
+        val tunnel = FakeTunnelRepo(rx = 4096)
+        tunnel.statusQueue = ArrayDeque(listOf("unknown", "up"))
+        val res = build(listOf(server("NL-FREE#1", "NL")), tunnel)(loggedSession(), "NL-FREE#1")
+        assertTrue(res.ok, res.message)
+        assertEquals(0, tunnel.uninstalls)
+        assertEquals(1, tunnel.installs)
+    }
+
+    @Test
+    fun `existing tunnel is removed before install`() {
+        val tunnel = FakeTunnelRepo(rx = 4096)
+        tunnel.statusQueue = ArrayDeque(listOf("up", "up"))
+        val res = build(listOf(server("NL-FREE#1", "NL")), tunnel)(loggedSession(), "NL-FREE#1")
+        assertTrue(res.ok, res.message)
+        assertEquals(1, tunnel.uninstalls)
+        assertEquals(1, tunnel.installs)
+    }
+
+    @Test
     fun `unknown server returns error`() {
         val tunnel = FakeTunnelRepo()
         val res = build(listOf(server("NL-FREE#1", "NL")), tunnel)(loggedSession(), "XX#99")

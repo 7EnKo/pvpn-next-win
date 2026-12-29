@@ -128,18 +128,25 @@ class ConnectUseCase(
             )
             val path = tunnel.writeConfig(conf)
             log("Подключение к ${server.name} через ${physical.domain.ifBlank { physical.exitIp }} (попытка $attempt из $attempts)…")
-            // Снимаем туннель, только если служба вообще есть: лишний запуск wireguard.exe
-            // на каждую попытку — лишняя работа для системы.
-            if (tunnel.status() != "unknown") tunnel.uninstall()
+            // Снимаем старый туннель, если служба вообще есть (в том числе в переходном
+            // состоянии). Если её нет — лишний wireguard.exe не запускаем.
+            val hadService = tunnel.exists()
+            if (hadService) tunnel.uninstall()
             var result = tunnel.install(path)
-            // Служба удаляется асинхронно: если предыдущий туннель ещё снимается, повторяем установку.
+            // Служба удаляется асинхронно: если установка снова видит старый туннель,
+            // повторяем и снятие, и установку, а не только установку.
             var installTries = 0
             while (!result.ok && result.message.contains("already installed", ignoreCase = true) && installTries < 20) {
                 Thread.sleep(pollMs)
                 installTries++
+                if (installTries % 4 == 0) tunnel.uninstall()
                 result = tunnel.install(path)
             }
-            if (!result.ok) return result
+            if (!result.ok) {
+                return if (result.message.contains("already installed", ignoreCase = true)) {
+                    OperationResult(false, "Старый туннель не удалось снять: служба всё ещё занята. Подождите пару секунд и повторите подключение.")
+                } else result
+            }
 
             // Пока служба поднята, весь трафик системы идёт в туннель и без рукопожатия
             // просто теряется — поэтому ждём недолго: живой узел отвечает за доли секунды.

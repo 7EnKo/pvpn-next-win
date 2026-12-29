@@ -60,7 +60,7 @@ object UiWatchdog {
                     val lagMs = (executed.get() - posted) / 1_000_000
                     UiLog.w(
                         "ui-stall ${lagMs}ms gc=${(gcTime() - gcAtPost)}ms done=$finished " +
-                            "note=\"$note\" edt=$edt"
+                            "cpu=${cpuLoad()} note=\"$note\" edt=$edt"
                     )
                 }
                 try {
@@ -74,6 +74,14 @@ object UiWatchdog {
             start()
         }
     }
+
+    /** Загрузка процессора: наша (процент одного ядра) и общая по системе. */
+    private fun cpuLoad(): String = runCatching {
+        val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
+        val proc = (os.processCpuLoad * 100).toInt()
+        val sys = (os.cpuLoad * 100).toInt()
+        "proc=${proc}% sys=${sys}%"
+    }.getOrDefault("n/a")
 
     private fun gcTime(): Long =
         runCatching { ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionTime } }.getOrDefault(0L)

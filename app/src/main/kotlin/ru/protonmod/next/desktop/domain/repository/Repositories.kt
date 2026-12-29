@@ -37,6 +37,8 @@ interface TunnelRepository {
     fun install(configPath: String): OperationResult
     fun uninstall(): OperationResult
     fun status(): String
+    /** Служба туннеля есть (в любом состоянии) — значит перед установкой её надо снять. */
+    fun exists(): Boolean = status() != "unknown"
     /** Сколько байт пришло из туннеля: >0 значит рукопожатие состоялось. */
     fun rxBytes(): Long = 0
     /** Дождаться трафика в туннеле (0 — не дождались за отведённое время). */

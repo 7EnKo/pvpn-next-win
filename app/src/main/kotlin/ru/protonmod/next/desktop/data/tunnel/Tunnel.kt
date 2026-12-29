@@ -73,8 +73,14 @@ object Tunnel {
         val tool = findTool() ?: return false to
             "Не найден wireguard.exe / amneziavpn.exe. Установите WireGuard (https://www.wireguard.com/install/) или AmneziaWG и повторите. Конфиг уже сохранён рядом с программой."
         val (code, out) = run(tool.path, listOf("/installtunnelservice", File(configPath).absolutePath))
-        return if (code == 0) true to (out.trim().ifEmpty { "Туннель установлен." })
-        else false to "Ошибка установки туннеля (код $code): ${out.trim().ifBlank { "нет прав администратора" }}. Запустите приложение от имени администратора."
+        if (code == 0) return true to (out.trim().ifEmpty { "Туннель установлен." })
+        val text = out.trim().ifBlank { "нет подробностей" }
+        // Совет про администратора — только когда дело действительно в правах:
+        // при «Tunnel already installed and running» он сбивает с толку.
+        val denied = code == 5 || text.contains("access is denied", ignoreCase = true) ||
+            text.contains("отказано", ignoreCase = true) || text.contains("requires elevation", ignoreCase = true)
+        val hint = if (denied) " Запустите приложение от имени администратора." else ""
+        return false to "Ошибка установки туннеля (код $code): $text.$hint"
     }
 
     fun uninstall(name: String = TUNNEL_NAME): Pair<Boolean, String> {
@@ -193,6 +199,28 @@ object Tunnel {
         val first = if (findTool()?.kind == "amneziawg") "AmneziaWGTunnel\$$name" else "WireGuardTunnel\$$name"
         val second = if (first.startsWith("Amnezia")) "WireGuardTunnel\$$name" else "AmneziaWGTunnel\$$name"
         return listOf(first, second, name)
+    }
+
+    /**
+     * Есть ли служба туннеля вообще — в любом состоянии, включая переходные
+     * (запускается / останавливается / помечена к удалению). По ней решаем, нужно ли
+     * снимать старый туннель перед установкой: status() переходные состояния не различает
+     * и отвечает "unknown", из-за чего в 2.3.6 снятие пропускалось и установка падала
+     * с «Tunnel already installed and running».
+     */
+    fun exists(name: String = TUNNEL_NAME): Boolean {
+        val names = serviceNames(name)
+        if (Win32.hasServiceApi) return names.any { Win32.serviceState(it) != null }
+        for (svc in names) {
+            try {
+                val p = ProcessBuilder("sc.exe", "query", svc).redirectErrorStream(true).start()
+                p.inputStream.bufferedReader().readText()
+                p.waitFor()
+                if (p.exitValue() == 0) return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 
     /** Best-effort status: "up", "down" or "unknown". */

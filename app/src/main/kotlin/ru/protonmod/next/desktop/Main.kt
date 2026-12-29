@@ -96,6 +96,14 @@ fun main(args: Array<String>) {
                     window.repaint()
                     log.append("awt icon set\n")
                 }.onFailure { log.append("err=").append(it.toString()).append("\n") }
+                // Диагностика для жалоб на плавность: какой рендерер и режим vsync выбрала Skiko.
+                runCatching {
+                    log.append("renderApi=").append(org.jetbrains.skiko.SkikoProperties.renderApi).append("\n")
+                    log.append("vsync=").append(org.jetbrains.skiko.SkikoProperties.vsyncEnabled)
+                        .append(" waitVsyncWin=")
+                        .append(org.jetbrains.skiko.SkikoProperties.windowsWaitForVsyncOnRedrawImmediately)
+                        .append("\n")
+                }
                 runCatching {
                     File(File(System.getenv("LOCALAPPDATA") ?: ".", "PVPN-Next"), "icon.log").writeText(log.toString())
                 }

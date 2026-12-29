@@ -39,6 +39,8 @@ interface TunnelRepository {
     fun status(): String
     /** Сколько байт пришло из туннеля: >0 значит рукопожатие состоялось. */
     fun rxBytes(): Long = 0
+    /** Дождаться трафика в туннеле (0 — не дождались за отведённое время). */
+    fun awaitRx(timeoutMs: Long): Long = rxBytes()
     /** Привязать DNS к туннелю (защита от утечки DNS). */
     fun lockDns(dnsServers: List<String>): String = ""
     /** Снять DNS-блокировку. */

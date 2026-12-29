@@ -94,6 +94,7 @@ class WireGuardTunnelRepositoryImpl(private val confFile: File) : TunnelReposito
     override fun status(): String = Tunnel.status()
 
     override fun rxBytes(): Long = Tunnel.rxBytes()
+    override fun awaitRx(timeoutMs: Long): Long = Tunnel.awaitRx(timeoutMs = timeoutMs)
 
     override fun lockDns(dnsServers: List<String>): String = Tunnel.lockDns(dnsServers)
 

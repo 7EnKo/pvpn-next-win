@@ -13,7 +13,19 @@ object Tunnel {
 
     data class Tool(val kind: String, val path: String)
 
+    // Найденный инструмент кешируем: поиск каждый раз перебирал каталоги и PATH.
+    // Отрицательный результат не кешируем — WireGuard могли поставить уже после запуска.
+    @Volatile
+    private var cachedTool: Tool? = null
+
     fun findTool(): Tool? {
+        cachedTool?.let { return it }
+        val found = detectTool() ?: return null
+        cachedTool = found
+        return found
+    }
+
+    private fun detectTool(): Tool? {
         System.getenv("PVPN_WIREGUARD_EXE")?.let { v ->
             if (File(v).isFile) return Tool(if (v.lowercase().contains("amnezia")) "amneziawg" else "wireguard", v)
         }
@@ -119,6 +131,26 @@ object Tunnel {
         return ps(script)
     }
 
+    /**
+     * Ждёт рукопожатие одним процессом PowerShell: сам опрашивает счётчик адаптера
+     * и печатает первое ненулевое значение (или 0 по таймауту).
+     *
+     * Раньше счётчик читался новым процессом PowerShell каждые полсекунды, а холодный
+     * старт PowerShell на Windows — это сотни миллисекунд CPU, десятки мегабайт памяти
+     * и проверка антивирусом на каждый запуск. За 3 попытки подключения набегало до
+     * ~90 таких запусков, и всё это время машина была занята фоновой работой.
+     */
+    fun awaitRx(name: String = TUNNEL_NAME, timeoutMs: Long): Long {
+        val script = "\$n='$name'; \$end=(Get-Date).AddMilliseconds($timeoutMs); \$v=0; " +
+            "while ((Get-Date) -lt \$end) { " +
+            "\$x=(Get-NetAdapterStatistics -Name \$n -ErrorAction SilentlyContinue).ReceivedBytes; " +
+            "if (\$x -ne \$null -and [int64]\$x -gt 0) { \$v=[int64]\$x; break }; " +
+            "Start-Sleep -Milliseconds 300 }; " +
+            "Write-Output \$v"
+        val out = ps(script)
+        return out.lineSequence().mapNotNull { it.trim().toLongOrNull() }.firstOrNull() ?: 0L
+    }
+
     /** Байты, принятые из туннеля (0 = рукопожатие не состоялось). */
     fun rxBytes(name: String = TUNNEL_NAME): Long {
         return try {
@@ -134,9 +166,16 @@ object Tunnel {
         }
     }
 
+    /** Имя службы туннеля для установленного инструмента (WireGuard / AmneziaWG). */
+    private fun serviceNames(name: String): List<String> {
+        val first = if (findTool()?.kind == "amneziawg") "AmneziaWGTunnel\$$name" else "WireGuardTunnel\$$name"
+        val second = if (first.startsWith("Amnezia")) "WireGuardTunnel\$$name" else "AmneziaWGTunnel\$$name"
+        return listOf(first, second, name)
+    }
+
     /** Best-effort status via sc.exe: "up", "down" or "unknown". */
     fun status(name: String = TUNNEL_NAME): String {
-        for (svc in listOf("WireGuardTunnel\$$name", "AmneziaWGTunnel\$$name", name)) {
+        for (svc in serviceNames(name)) {
             try {
                 val p = ProcessBuilder("sc.exe", "query", svc).redirectErrorStream(true).start()
                 val out = p.inputStream.bufferedReader().readText().lowercase()

@@ -21,12 +21,18 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
     var log by mutableStateOf("")
     var error by mutableStateOf("")
     var servers by mutableStateOf<List<Server>>(container.serversCached())
-    var connected by mutableStateOf(container.checkTunnel.isUp())
+    // Статус службы проверяем в фоне (isUp() запускает sc.exe): в конструкторе, который
+    // вызывается из композиции, это подвешивало окно на старте.
+    var connected by mutableStateOf(false)
     var version by mutableStateOf(AppInfo.VERSION)
     var selected by mutableStateOf(settings.lastServer)
     var tick by mutableStateOf(0)
 
     val loggedIn: Boolean get() = session.loggedIn
+
+    init {
+        scope.launch(Dispatchers.IO) { refreshTunnel() }
+    }
 
     fun refreshTunnel() {
         connected = container.checkTunnel.isUp()
@@ -65,7 +71,7 @@ class AppState(val container: AppContainer, val scope: CoroutineScope) {
     }
 
     fun log(msg: String) {
-        log = msg
+        if (log != msg) log = msg
     }
 
     // --- use case wrappers -------------------------------------------------

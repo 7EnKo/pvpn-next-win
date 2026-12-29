@@ -149,13 +149,8 @@ class ConnectUseCase(
             lastState = state
 
             // Ждём подтверждения рукопожатия: служба может быть Running, а трафик не идти.
-            var rx = tunnel.rxBytes()
-            var hs = 0L
-            while (rx <= 0 && hs < handshakeTimeoutMs) {
-                Thread.sleep(pollMs)
-                hs += pollMs
-                rx = tunnel.rxBytes()
-            }
+            // Один процесс на попытку вместо опроса счётчика каждые полсекунды.
+            val rx = if (state == "up") tunnel.awaitRx(handshakeTimeoutMs) else 0L
 
             if (state == "up" && rx > 0) {
                 // Закрываем утечку DNS: все запросы имён идут только через туннель.

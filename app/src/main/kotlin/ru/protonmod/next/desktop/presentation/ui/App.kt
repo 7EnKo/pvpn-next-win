@@ -285,19 +285,10 @@ private fun HomeContent(state: AppState) {
 
         Spacer(Modifier.height(36.dp))
 
-        val connected = state.connected
         ConnectButton(state)
 
         Spacer(Modifier.height(20.dp))
-        Text(
-            text = when {
-                state.busy -> state.log.ifBlank { "Подключение…" }
-                connected -> "VPN активен"
-                else -> "Нажмите, чтобы подключиться"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
+        ConnectStatusText(state)
 
         Spacer(Modifier.height(20.dp))
 
@@ -347,6 +338,25 @@ private fun HomeContent(state: AppState) {
         }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/**
+ * Строка состояния под кнопкой. Вынесена в отдельную функцию: она читает state.log,
+ * и при каждой новой строке журнала перерисовывается только этот текст, а не весь экран.
+ */
+@Composable
+private fun ConnectStatusText(state: AppState) {
+    val busy = state.busy
+    val connected = state.connected
+    Text(
+        text = when {
+            busy -> state.log.ifBlank { "Подключение…" }
+            connected -> "VPN активен"
+            else -> "Нажмите, чтобы подключиться"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
